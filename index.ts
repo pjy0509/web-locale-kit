@@ -18,6 +18,10 @@ interface IntlLocale {
     getTextInfo?(): IntlLocaleTextInfo;
 
     textInfo: IntlLocaleTextInfo;
+
+    maximize?(): IntlLocale;
+
+    toString(): string;
 }
 
 interface IntlLocaleConstructor {
@@ -190,8 +194,9 @@ export interface LocaleKitInstance {
      * @remarks
      * Resolved via `Intl.Locale.prototype.getTextInfo()` where available. Otherwise the
      * script subtag decides when there is one — `ku-Arab` is right-to-left where `ku-Latn`
-     * is not — and the language subtag decides when there is not. `false` when no language
-     * is detected.
+     * is not. When the tag carries no script, the likely script filled in by
+     * {@link LocaleKitInstance.maximize} decides where the runtime supports it, and the
+     * built-in language table is the last resort. `false` when no language is detected.
      */
     readonly rtl: boolean;
 
@@ -223,6 +228,32 @@ export interface LocaleKitInstance {
     expand(tag: string | null | undefined): readonly string[];
 
     /**
+     * Fills in the likely script and region for a tag (`'ko'` → `'ko-Kore-KR'`).
+     *
+     * @param tag - The tag to maximize. POSIX forms are accepted, like {@link LocaleKitInstance.parse}.
+     * @returns The maximized subtags where the runtime supports
+     * `Intl.Locale.prototype.maximize()`, the plainly parsed subtags where it does not,
+     * or `null` for malformed input.
+     *
+     * @remarks
+     * Backed by the CLDR likely-subtags data through `Intl.Locale`. The result is a
+     * statistical guess, not a user preference — which is why the detected fields
+     * ({@link LocaleKitInstance.language}, {@link LocaleKitInstance.languages}) are never
+     * maximized for you. The engine's answer is re-parsed through the same normalizer as
+     * {@link LocaleKitInstance.parse}, so casing and shape are consistent. Where `Intl`
+     * is absent (below IE 11) or `Intl.Locale` is missing, the fallback is the parsed
+     * input itself — the result is never worse than {@link LocaleKitInstance.parse}.
+     *
+     * @example
+     * ```ts
+     * LocaleKit.maximize('ko')?.region;    // 'KR' on modern engines · null on IE 9–11
+     * LocaleKit.maximize('zh-TW')?.script; // 'Hant'
+     * LocaleKit.maximize('not a locale');  // null
+     * ```
+     */
+    maximize(tag: string | null | undefined): LocaleSubtags | null;
+
+    /**
      * Picks the best of the locales you actually ship for this user.
      *
      * @param supported - The tags your app can serve, in your own order of preference.
@@ -247,6 +278,46 @@ export interface LocaleKitInstance {
      */
     reset(): void;
 }
+
+/**
+ * CLDR likely subtags for every two-letter language, as fixed-width records:
+ * two characters of language, four of script, two of region. Read by index
+ * arithmetic rather than parsed, so no object is built on engines that need it.
+ *
+ * @remarks
+ * Two letters only. The three-letter set is 7,422 records against these 186, and
+ * a browser locale practically never carries one — those keep the parsed tag,
+ * which is what this module returned everywhere before the table existed. Left
+ * out for the same reason: `eo` / `ia` / `io` / `vo`, whose likely region is the
+ * world (`001`) rather than a country, and which would break the fixed width.
+ */
+const LIKELY_SUBTAGS: string =
+    "aaLatnETabCyrlGEaeAvstIRafLatnZAakLatnGHamEthiETanLatnESarArabEG" +
+    "asBengINavCyrlRUayLatnBOazLatnAZbaCyrlRUbeCyrlBYbgCyrlBGbhDevaIN" +
+    "biLatnVUbmLatnMLbnBengBDboTibtCNbrLatnFRbsLatnBAcaLatnESceCyrlRU" +
+    "chLatnGUcoLatnFRcrCansCAcsLatnCZcuCyrlRUcvCyrlRUcyLatnGBdaLatnDK" +
+    "deLatnDEdvThaaMVdzTibtBTeeLatnGHelGrekGRenLatnUSesLatnESetLatnEE" +
+    "euLatnESfaArabIRffLatnSNfiLatnFIfjLatnFJfoLatnFOfrLatnFRfyLatnNL" +
+    "gaLatnIEgdLatnGBglLatnESgnLatnPYguGujrINgvLatnIMhaLatnNGheHebrIL" +
+    "hiDevaINhoLatnPGhrLatnHRhtLatnHThuLatnHUhyArmnAMhzLatnNAidLatnID" +
+    "ieLatnEEigLatnNGiiYiiiCNikLatnUSinLatnIDisLatnISitLatnITiuCansCA" +
+    "iwHebrILjaJpanJPjiHebrUAjvLatnIDjwLatnIDkaGeorGEkgLatnCDkiLatnKE" +
+    "kjLatnNAkkCyrlKZklLatnGLkmKhmrKHknKndaINkoKoreKRkrLatnNGksArabIN" +
+    "kuLatnTRkvCyrlRUkwLatnGBkyCyrlKGlaLatnVAlbLatnLUlgLatnUGliLatnNL" +
+    "lnLatnCDloLaooLAltLatnLTluLatnCDlvLatnLVmgLatnMGmhLatnMHmiLatnNZ" +
+    "mkCyrlMKmlMlymINmnCyrlMNmoLatnROmrDevaINmsLatnMYmtLatnMTmyMymrMM" +
+    "naLatnNRnbLatnNOndLatnZWneDevaNPngLatnNAnlLatnNLnnLatnNOnoLatnNO" +
+    "nrLatnZAnvLatnUSnyLatnMWocLatnFRojCansCAomLatnETorOryaINosCyrlGE" +
+    "paGuruINpiSinhINplLatnPLpsArabAFptLatnBRquLatnPErmLatnCHrnLatnBI" +
+    "roLatnROruCyrlRUrwLatnRWsaDevaINscLatnITsdArabPKseLatnNOsgLatnCF" +
+    "shLatnRSsiSinhLKskLatnSKslLatnSIsmLatnWSsnLatnZWsoLatnSOsqLatnAL" +
+    "srCyrlRSssLatnZAstLatnZAsuLatnIDsvLatnSEswLatnTZtaTamlINteTeluIN" +
+    "tgCyrlTJthThaiTHtiEthiETtkLatnTMtlLatnPHtnLatnZAtoLatnTOtrLatnTR" +
+    "tsLatnZAttCyrlRUtwLatnGHtyLatnPFugArabCNukCyrlUAurArabPKuzLatnUZ" +
+    "veLatnZAviLatnVNwaLatnBEwoLatnSNxhLatnZAyiHebrUAyoLatnNGzaLatnCN" +
+    "zhHansCNzuLatnZA";
+
+const LIKELY_SUBTAGS_RECORD: number = 8;
 
 const RTL_LANGUAGES: string[] = ['ae', 'ar', 'arc', 'bcc', 'bqi', 'ckb', 'dv', 'fa', 'glk', 'he', 'iw', 'ji', 'ku', 'mzn', 'nqo', 'pnb', 'ps', 'sd', 'ug', 'ur', 'yi'];
 const RTL_SCRIPTS: string[] = ['Adlm', 'Arab', 'Aran', 'Hebr', 'Mand', 'Mend', 'Nkoo', 'Rohg', 'Samr', 'Syrc', 'Thaa', 'Yezi'];
@@ -420,6 +491,86 @@ function expandTag(tag: string | null | undefined): readonly string[] {
     return freeze(chain);
 }
 
+/**
+ * Fills in the likely script and region for a tag (`'ko'` → `'ko-Kore-KR'`).
+ *
+ * @remarks
+ * Uses `Intl.Locale.prototype.maximize()` (CLDR likely-subtags) where the runtime
+ * supports it. The engine's answer is re-parsed through {@link parseTag} so casing and
+ * shape stay consistent with the rest of the module, whatever the engine returns.
+ *
+ * Where the runtime cannot maximize — `Intl` is absent below IE 11, and `Intl.Locale`
+ * only exists on roughly 2020+ engines — the plainly parsed tag is returned instead, so
+ * the result is never worse than {@link parseTag}. `null` only for malformed input.
+ */
+/**
+ * The likely script and region for a two-letter language, or `null` when the
+ * table does not carry it.
+ *
+ * @remarks
+ * Records are compared position by position rather than searched: a lowercase
+ * pair also occurs inside a script subtag (`at` sits in `Latn`), so scanning for
+ * the key would match in the middle of a record.
+ */
+function lookupLikelySubtags(language: string): { script: string; region: string } | null {
+    if (language.length !== 2) return null;
+
+    const first: string = language.charAt(0);
+    const second: string = language.charAt(1);
+
+    for (let i: number = 0; i < LIKELY_SUBTAGS.length; i += LIKELY_SUBTAGS_RECORD) {
+        if (LIKELY_SUBTAGS.charAt(i) !== first || LIKELY_SUBTAGS.charAt(i + 1) !== second) continue;
+
+        return {script: LIKELY_SUBTAGS.substring(i + 2, i + 6), region: LIKELY_SUBTAGS.substring(i + 6, i + 8)};
+    }
+
+    return null;
+}
+
+function maximizeTag(tag: string | null | undefined): LocaleSubtags | null {
+    const parsed: LocaleSubtags | null = parseTag(tag);
+
+    if (parsed === null) return null;
+    if (parsed.script !== null && parsed.region !== null) return parsed;
+
+    const IntlLocale: IntlLocaleConstructor | undefined = getIntlLocaleConstructor();
+
+    if (typeof IntlLocale !== 'undefined') {
+        try {
+            const intlLocale: IntlLocale = new IntlLocale(parsed.baseName);
+
+            if (typeof intlLocale.maximize === 'function') {
+                const reparsed: LocaleSubtags | null = parseTag(intlLocale.maximize().toString());
+
+                if (reparsed !== null) return reparsed;
+            }
+        } catch (_: unknown) {
+        }
+    }
+
+    // The engine's answer always wins; this only speaks where there was none.
+    const likely: { script: string; region: string } | null = lookupLikelySubtags(parsed.language);
+
+    if (likely === null) return parsed;
+
+    const rebuilt: LocaleSubtags | null = parseTag(joinSubtags(parsed, likely.script, likely.region));
+
+    return rebuilt === null ? parsed : rebuilt;
+}
+
+/**
+ * The tag with its missing script and region filled in, keeping the variants and
+ * extensions the original carried.
+ */
+function joinSubtags(parsed: LocaleSubtags, script: string, region: string): string {
+    const segments: string[] = [parsed.language, parsed.script === null ? script : parsed.script, parsed.region === null ? region : parsed.region];
+
+    for (let i: number = 0; i < parsed.variants.length; i++) segments.push(parsed.variants[i]);
+    for (let i: number = 0; i < parsed.extensions.length; i++) segments.push(parsed.extensions[i]);
+
+    return segments.join('-');
+}
+
 function toLookupKey(tag: string): string {
     const parsed: LocaleSubtags | null = parseTag(tag);
 
@@ -455,6 +606,12 @@ function lookupTag(supported: readonly string[] | null | undefined, preferred: r
 
 /**
  * Resolves text direction, preferring the engine's own answer over the built-in tables.
+ *
+ * @remarks
+ * Three tiers: `getTextInfo` / `textInfo` where the engine ships them (2022+); the
+ * likely script from {@link maximizeTag} against the script table where only
+ * `Intl.Locale` exists (~2020–2022 engines, and any engine for script-less tags);
+ * and finally the built-in language table (IE 9–11 and every other fallback).
  */
 function resolveDirection(primary: LocaleSubtags | null): boolean {
     if (primary === null) return false;
@@ -469,6 +626,16 @@ function resolveDirection(primary: LocaleSubtags | null): boolean {
             if (typeof intlLocale.textInfo !== 'undefined') return intlLocale.textInfo.direction === 'rtl';
         } catch (_: unknown) {
         }
+    }
+
+    if (primary.script === null) {
+        // The language table answers first: a language it lists as RTL stays RTL
+        // even where CLDR's likely script is Latin, which is the case for `ku`.
+        if (isRTL(primary)) return true;
+
+        const maximized: LocaleSubtags | null = maximizeTag(primary.baseName);
+
+        if (maximized !== null && maximized.script !== null) return contains(RTL_SCRIPTS, maximized.script);
     }
 
     return isRTL(primary);
@@ -489,6 +656,11 @@ let rtl: boolean = false;
  * Candidates are taken in the order given — that order *is* the preference order.
  * Malformed tags are dropped, and duplicates are collapsed on the base name so that
  * `en-US` and `en-US-u-ca-buddhist` count once while `en` and `en-US` both survive.
+ *
+ * Nothing here is maximized on purpose: these fields report what was detected, and
+ * likely-subtags guessing belongs to the comparison layer ({@link resolveDirection},
+ * {@link LocaleKitInstance.maximize}) — keeping the detected fields deterministic
+ * across engines, IE 9 included.
  */
 function resolveLanguages(candidates: readonly (string | null | undefined)[]): void {
     const resolved: string[] = [];
@@ -598,6 +770,10 @@ const LocaleKit: LocaleKitInstance = {
 
     expand(tag: string | null | undefined): readonly string[] {
         return expandTag(tag);
+    },
+
+    maximize(tag: string | null | undefined): LocaleSubtags | null {
+        return maximizeTag(tag);
     },
 
     lookup(supported: readonly string[] | null | undefined, fallback?: string | null): string | null {

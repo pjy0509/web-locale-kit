@@ -31,6 +31,7 @@ npm install web-locale-kit
 | `LocaleKit.rtl` | `boolean` | Whether the primary language is right-to-left |
 | `LocaleKit.parse(tag)` | `LocaleSubtags \| null` | Parses any BCP-47 tag; `null` when malformed |
 | `LocaleKit.expand(tag)` | `readonly string[]` | Fallback chain for any tag |
+| `LocaleKit.maximize(tag)` | `LocaleSubtags \| null` | Fills in the likely script and region (`"ko"` → `"ko-Kore-KR"`) |
 | `LocaleKit.lookup(supported, fallback?)` | `string \| null` | Best match among the locales you ship |
 | `LocaleKit.reset()` | `void` | Drops a `languages` override and re-reads the environment |
 
@@ -199,7 +200,13 @@ LocaleKit.reset()
   `navigator` (e.g. some server/Node contexts). Guard before use.
 - **RTL detection** prefers `Intl.Locale.prototype.getTextInfo()` where available.
   Otherwise the script subtag decides when there is one — `ku-Arab` is right-to-left
-  where `ku-Latn` is not — and the language subtag decides when there is not.
+  where `ku-Latn` is not — and the language subtag decides when there is not. A language
+  the built-in list calls right-to-left keeps that reading even where CLDR's likely
+  script is Latin, so the answer does not change with the engine underneath.
+- **`maximize()` works without `Intl`.** The likely script and region for 186
+  two-letter languages are built in (1.5 KB), so `"ko"` still becomes `"ko-Kore-KR"` on
+  IE and on webviews too old for `Intl.Locale`. The engine's own answer always wins where
+  there is one. Three-letter languages are not in the table and keep the parsed tag.
 - **Server-side rendering.** Detection runs once per *process*, so left alone every
   request would see the server's own locale. Assign the request's `Accept-Language` to
   `languages`, read what you need, then `reset()`.

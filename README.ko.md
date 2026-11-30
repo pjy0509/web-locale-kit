@@ -30,6 +30,7 @@ npm install web-locale-kit
 | `LocaleKit.rtl` | `boolean` | 주 언어가 우→좌 표기인지 |
 | `LocaleKit.parse(tag)` | `LocaleSubtags \| null` | 임의의 BCP-47 태그 파싱. 형식이 틀리면 `null` |
 | `LocaleKit.expand(tag)` | `readonly string[]` | 임의 태그의 폴백 체인 |
+| `LocaleKit.maximize(tag)` | `LocaleSubtags \| null` | 유력한 script와 region을 채웁니다 (`"ko"` → `"ko-Kore-KR"`) |
 | `LocaleKit.lookup(supported, fallback?)` | `string \| null` | 서비스가 지원하는 로케일 중 최적 매칭 |
 | `LocaleKit.reset()` | `void` | `languages` 오버라이드를 버리고 환경을 다시 읽음 |
 
@@ -196,7 +197,12 @@ LocaleKit.reset()
   (일부 서버/Node 컨텍스트 등)에서 그렇습니다. 쓰기 전에 확인하세요.
 - **RTL 판정**은 가능하면 `Intl.Locale.prototype.getTextInfo()`를 씁니다. 없으면 스크립트
   서브태그가 있을 때 그것이 결정하고 — `ku-Arab`은 우→좌, `ku-Latn`은 아닙니다 — 없으면
-  언어 서브태그가 결정합니다.
+  언어 서브태그가 결정합니다. 내장 목록이 우→좌라고 보는 언어는 CLDR의 유력 스크립트가
+  라틴이어도 그 판정을 유지하므로, 엔진이 달라져도 답이 달라지지 않습니다.
+- **`maximize()`는 `Intl` 없이도 동작합니다.** 두 글자 언어 186개의 유력한 script·region이
+  내장되어 있어(1.5 KB), `Intl.Locale`이 없는 IE나 구형 웹뷰에서도 `"ko"`가
+  `"ko-Kore-KR"`이 됩니다. 엔진이 답을 주면 언제나 그쪽이 우선합니다. 세 글자 언어는
+  표에 없으며 파싱된 태그를 그대로 유지합니다.
 - **서버 사이드 렌더링.** 감지는 *프로세스*당 한 번 실행되므로, 그대로 두면 모든 요청이 서버
   자신의 로케일을 보게 됩니다. 요청의 `Accept-Language`를 `languages`에 대입하고, 필요한 값을
   읽은 뒤 `reset()`하세요.
