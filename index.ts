@@ -15,10 +15,6 @@ interface GlobalLike {
 }
 
 interface IntlLocale {
-    getTextInfo?(): IntlLocaleTextInfo;
-
-    textInfo: IntlLocaleTextInfo;
-
     maximize?(): IntlLocale;
 
     toString(): string;
@@ -28,16 +24,12 @@ interface IntlLocaleConstructor {
     new(tag: string): IntlLocale;
 }
 
-interface IntlLocaleTextInfo {
-    direction: 'rtl' | 'ltr';
-}
-
 /**
- * A BCP-47 language tag broken into its parts.
+ * A BCP 47 language tag broken into its parts.
  *
  * @remarks
- * Field names follow `Intl.Locale` so the vocabulary is familiar: `language` is the
- * primary subtag alone (`'zh'`), while the whole tag lives in {@link LocaleSubtags.tag}.
+ * Field names follow `Intl.Locale`: `language` is the primary subtag alone (`'zh'`),
+ * the whole tag is {@link LocaleSubtags.tag}.
  *
  * @example
  * ```ts
@@ -53,11 +45,11 @@ export interface LocaleSubtags {
     readonly tag: string;
 
     /**
-     * The tag without extensions — language, script, region and variants only.
+     * The tag without extensions: language, script, region and variants.
      *
      * @remarks
-     * This is what {@link LocaleKitInstance.language} reports, since calendar or numbering
-     * extensions (`-u-ca-buddhist`) are display settings rather than language preferences.
+     * The form {@link LocaleKitInstance.language} and {@link LocaleKitInstance.languages}
+     * report: a calendar or numbering extension (`-u-ca-buddhist`) is no language preference.
      */
     readonly baseName: string;
 
@@ -89,15 +81,13 @@ export interface LocaleSubtags {
 }
 
 /**
- * Resolved locale information for the current environment.
- *
- * Detects the user's language(s), timezone, UTC offset, and text direction from
- * `Intl` and `navigator`, with BCP-47 tag normalization and graceful fallbacks.
+ * The user's language(s), timezone, UTC offset and text direction, read from `navigator`
+ * and `Intl`, with BCP 47 parsing, likely subtags and locale matching.
  *
  * @remarks
- * All fields are resolved once when the module loads and never update afterward —
- * a mid-session language or timezone change is not reflected. `language` and
- * `timezone` may be `null` in environments without `Intl` or `navigator`.
+ * Read once when the module loads. {@link LocaleKitInstance.reset} reads them again, and
+ * setting {@link LocaleKitInstance.languages} replaces the language fields. `language` and
+ * `timezone` are `null` where nothing can be read.
  *
  * @example
  * ```ts
@@ -112,46 +102,46 @@ export interface LocaleKitInstance {
     readonly version: string;
 
     /**
-     * The primary normalized BCP-47 language tag (e.g. `'ko-KR'`), or `null` if undetectable.
+     * The primary tag (e.g. `'ko-KR'`), or `null` if none is detected.
      *
      * @remarks
-     * The first entry of {@link LocaleKitInstance.languages}. Script subtags are
-     * title-cased and region subtags upper-cased during normalization, and extension
-     * sequences such as `-u-ca-buddhist` are dropped — use {@link LocaleKitInstance.parse}
-     * if you need them.
+     * The first entry of {@link LocaleKitInstance.languages}: normalized, extensions such as
+     * `-u-ca-buddhist` dropped. {@link LocaleKitInstance.parse} keeps them.
      */
     readonly language: string | null;
 
     /**
-     * All detected language tags, de-duplicated and normalized, in preference order.
+     * Every detected tag, normalized and de-duplicated, in preference order.
      *
      * @remarks
-     * Read from `navigator.languages`, then `navigator.language`, then the legacy IE
-     * fields, and finally `Intl.DateTimeFormat` — the user's stated preference order is
-     * kept intact, and the host's negotiated formatting locale only fills in behind it.
-     * Malformed entries are discarded. Empty when none can be detected.
+     * Read from `navigator.languages`, `navigator.language`, the IE fields (`userLanguage`,
+     * `browserLanguage`, `systemLanguage`), then `Intl.DateTimeFormat().resolvedOptions().locale`.
+     * Malformed tags are dropped, and of tags with the same base name the first is kept.
+     * Empty when none is detected.
      */
     get languages(): readonly string[];
 
     /**
-     * Overrides the detected languages, in preference order.
+     * Replaces the detected languages, in preference order.
      *
      * @remarks
-     * Every language-derived field — `language`, `subtags`, `fallbacks`, `rtl` — is
-     * recomputed. This is shared singleton state, so the override applies to every reader;
-     * call {@link LocaleKitInstance.reset} to go back to the detected environment. Pass a
-     * single string as a shorthand for a one-element list.
+     * A list of tags, or a string read as an `Accept-Language` value: entries split on
+     * commas, spaces around them ignored, ordered by their `q` weight (equal weights keep
+     * their order), `q=0` dropped. Each entry of a list is read the same way. `null` and
+     * `undefined` give an empty list. `language`, `subtags`, `fallbacks` and `rtl` follow;
+     * `timezone` and `offset` do not. Shared singleton state: {@link LocaleKitInstance.reset}
+     * reads the environment again.
      *
      * @example
      * ```ts
-     * // Server-side: honour the request instead of the server's own locale
-     * LocaleKit.languages = request.headers['accept-language'].split(',');
+     * LocaleKit.languages = request.headers['accept-language'];
+     * // 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7' → ['ko-KR', 'ko', 'en-US', 'en']
      * ```
      */
-    set languages(value: readonly string[] | string);
+    set languages(value: readonly string[] | string | null | undefined);
 
     /**
-     * {@link LocaleKitInstance.language} broken into its subtags, or `null` if undetectable.
+     * {@link LocaleKitInstance.language} broken into its subtags, or `null` if none is detected.
      *
      * @example
      * ```ts
@@ -163,7 +153,7 @@ export interface LocaleKitInstance {
     readonly subtags: LocaleSubtags | null;
 
     /**
-     * The fallback chain for {@link LocaleKitInstance.language}, most specific first.
+     * The fallback chain of {@link LocaleKitInstance.language}, most specific first.
      *
      * @example
      * ```ts
@@ -175,6 +165,10 @@ export interface LocaleKitInstance {
 
     /**
      * The IANA timezone name (e.g. `'Asia/Seoul'`), or `null` if unavailable.
+     *
+     * @remarks
+     * `null` without `Intl`, and where `resolvedOptions()` states no default time zone
+     * (IE 11, Chrome before 35, Firefox before 53).
      */
     readonly timezone: string | null;
 
@@ -182,29 +176,33 @@ export interface LocaleKitInstance {
      * Minutes ahead of UTC (e.g. Seoul → `540`).
      *
      * @remarks
-     * The sign is inverted relative to `Date.prototype.getTimezoneOffset()`, which
-     * returns minutes *behind* UTC (Seoul → `-540`). Here positive means *ahead* of
-     * UTC. Defaults to `0` if the offset cannot be read.
+     * The opposite sign of `Date.prototype.getTimezoneOffset()` (Seoul → `-540`).
+     * `0` if the offset cannot be read.
      */
     readonly offset: number;
 
     /**
-     * Whether the primary language is written right-to-left.
+     * Whether the primary language is written right to left.
      *
      * @remarks
-     * Resolved via `Intl.Locale.prototype.getTextInfo()` where available. Otherwise the
-     * script subtag decides when there is one — `ku-Arab` is right-to-left where `ku-Latn`
-     * is not. When the tag carries no script, the likely script filled in by
-     * {@link LocaleKitInstance.maximize} decides where the runtime supports it, and the
-     * built-in language table is the last resort. `false` when no language is detected.
+     * Decided by its script: the script subtag; else the script CLDR gives the language
+     * in that region (`sd-IN`: Devanagari); else right to left for a language on the
+     * built-in list (`ar`, `he`, `ku`, …; `ku` although its likely script is Latin); else
+     * the language's likely script. The built-in CLDR 49 data answers, so the result is
+     * the same on every engine; `Intl.Locale` is asked only for a language that data does
+     * not hold. `false` when no language is detected.
      */
     readonly rtl: boolean;
 
     /**
-     * Parses an arbitrary BCP-47 tag into its subtags.
+     * Parses a BCP 47 tag into its subtags.
      *
      * @param tag - The tag to parse. POSIX forms such as `'ko_KR.UTF-8'` are accepted.
      * @returns The parsed subtags, or `null` if the tag is not well-formed.
+     *
+     * @remarks
+     * `null` also for extended language subtags (`zh-yue-HK`), irregular legacy tags
+     * (`i-klingon`) and private-use-only tags (`x-foo`). Deprecated codes stay as written.
      *
      * @example
      * ```ts
@@ -215,7 +213,7 @@ export interface LocaleKitInstance {
     parse(tag: string | null | undefined): LocaleSubtags | null;
 
     /**
-     * Builds the fallback chain for an arbitrary tag, most specific first.
+     * Builds the fallback chain of a tag, most specific first.
      *
      * @param tag - The tag to expand.
      * @returns The chain, or an empty array if the tag is not well-formed.
@@ -228,68 +226,68 @@ export interface LocaleKitInstance {
     expand(tag: string | null | undefined): readonly string[];
 
     /**
-     * Fills in the likely script and region for a tag (`'ko'` → `'ko-Kore-KR'`).
+     * Fills in the likely script and region of a tag (`'ko'` → `'ko-Kore-KR'`).
      *
-     * @param tag - The tag to maximize. POSIX forms are accepted, like {@link LocaleKitInstance.parse}.
-     * @returns The maximized subtags where the runtime supports
-     * `Intl.Locale.prototype.maximize()`, the plainly parsed subtags where it does not,
-     * or `null` for malformed input.
+     * @param tag - The tag to maximize. POSIX forms are accepted, as by {@link LocaleKitInstance.parse}.
+     * @returns The maximized subtags, or `null` if the tag is not well-formed.
      *
      * @remarks
-     * Backed by the CLDR likely-subtags data through `Intl.Locale`. The result is a
-     * statistical guess, not a user preference — which is why the detected fields
-     * ({@link LocaleKitInstance.language}, {@link LocaleKitInstance.languages}) are never
-     * maximized for you. The engine's answer is re-parsed through the same normalizer as
-     * {@link LocaleKitInstance.parse}, so casing and shape are consistent. Where `Intl`
-     * is absent (below IE 11) or `Intl.Locale` is missing, the fallback is the parsed
-     * input itself — the result is never worse than {@link LocaleKitInstance.parse}.
+     * `Intl.Locale.prototype.maximize()` where the engine has it. Elsewhere the built-in
+     * CLDR 49 likely subtags of every two-letter language, by language, by language and
+     * script, and by language and region. Old language codes are replaced as the engine
+     * replaces them (`iw` → `he`, `tl` → `fil`), variants are sorted and extensions kept.
+     * Without the engine a three-letter language, `und` and old region codes stay as written.
+     * The detected fields are never maximized.
      *
      * @example
      * ```ts
-     * LocaleKit.maximize('ko')?.region;    // 'KR' on modern engines · null on IE 9–11
+     * LocaleKit.maximize('ko')?.region;    // 'KR'
      * LocaleKit.maximize('zh-TW')?.script; // 'Hant'
+     * LocaleKit.maximize('sr-ME')?.tag;    // 'sr-Latn-ME'
      * LocaleKit.maximize('not a locale');  // null
      * ```
      */
     maximize(tag: string | null | undefined): LocaleSubtags | null;
 
     /**
-     * Picks the best of the locales you actually ship for this user.
+     * Picks the best of the locales you ship for the user's languages.
      *
-     * @param supported - The tags your app can serve, in your own order of preference.
+     * @param supported - The tags your app serves, in your own order of preference.
      * @param fallback - Returned when nothing matches. Defaults to `null`.
-     * @returns The matching entry of `supported`, exactly as you wrote it.
+     * @returns The matching entry of `supported`, as written.
      *
      * @remarks
-     * Walks {@link LocaleKitInstance.languages} in order and, for each, its fallback chain
-     * from most to least specific. An exact match wins; failing that, a supported tag that
-     * merely refines the request is taken — asking for `en` will accept `en-US` rather than
-     * skipping to a language the user ranked lower.
+     * For each of {@link LocaleKitInstance.languages} in order: the entry with the same tag;
+     * else the entry of the same language closest once both are maximized (same script,
+     * region and variants, then script and region, then script, then the language alone).
+     * A tie goes to the entry on the language's fallback chain, the more specific first,
+     * then to the earlier entry. A language with no entry of its own gives way to the next.
      *
      * @example
      * ```ts
      * LocaleKit.lookup(['en', 'ko', 'ja'], 'en'); // 'ko' for a Korean user
+     * LocaleKit.lookup(['zh-CN', 'zh-TW']);       // 'zh-TW' for a 'zh-Hant-TW' user
      * ```
      */
     lookup(supported: readonly string[] | null | undefined, fallback?: string | null): string | null;
 
     /**
-     * Discards a {@link LocaleKitInstance.languages} override and re-reads the environment.
+     * Drops a {@link LocaleKitInstance.languages} override and reads the languages, timezone
+     * and offset from the environment again.
      */
     reset(): void;
 }
 
 /**
- * CLDR likely subtags for every two-letter language, as fixed-width records:
- * two characters of language, four of script, two of region. Read by index
- * arithmetic rather than parsed, so no object is built on engines that need it.
+ * Likely subtags of every two-letter language, from CLDR 49 (cldr-json `likelySubtags.json`),
+ * as 8-character records: two characters of language, four of script, two of region. Read
+ * by index arithmetic, so no object is built.
  *
  * @remarks
- * Two letters only. The three-letter set is 7,422 records against these 186, and
- * a browser locale practically never carries one — those keep the parsed tag,
- * which is what this module returned everywhere before the table existed. Left
- * out for the same reason: `eo` / `ia` / `io` / `vo`, whose likely region is the
- * world (`001`) rather than a country, and which would break the fixed width.
+ * Two letters only: CLDR 49 has 7,097 three-letter languages, which a browser practically
+ * never reports. Left out as well: `eo`, `ia`, `io` and `vo`, whose likely region is the
+ * world (`001`), and old codes whose replacement is two letters (`iw` is read as `he`).
+ * `bh` holds the record of its replacement, `bho`.
  */
 const LIKELY_SUBTAGS: string =
     "aaLatnETabCyrlGEaeAvstIRafLatnZAakLatnGHamEthiETanLatnESarArabEG" +
@@ -300,27 +298,70 @@ const LIKELY_SUBTAGS: string =
     "euLatnESfaArabIRffLatnSNfiLatnFIfjLatnFJfoLatnFOfrLatnFRfyLatnNL" +
     "gaLatnIEgdLatnGBglLatnESgnLatnPYguGujrINgvLatnIMhaLatnNGheHebrIL" +
     "hiDevaINhoLatnPGhrLatnHRhtLatnHThuLatnHUhyArmnAMhzLatnNAidLatnID" +
-    "ieLatnEEigLatnNGiiYiiiCNikLatnUSinLatnIDisLatnISitLatnITiuCansCA" +
-    "iwHebrILjaJpanJPjiHebrUAjvLatnIDjwLatnIDkaGeorGEkgLatnCDkiLatnKE" +
-    "kjLatnNAkkCyrlKZklLatnGLkmKhmrKHknKndaINkoKoreKRkrLatnNGksArabIN" +
-    "kuLatnTRkvCyrlRUkwLatnGBkyCyrlKGlaLatnVAlbLatnLUlgLatnUGliLatnNL" +
-    "lnLatnCDloLaooLAltLatnLTluLatnCDlvLatnLVmgLatnMGmhLatnMHmiLatnNZ" +
-    "mkCyrlMKmlMlymINmnCyrlMNmoLatnROmrDevaINmsLatnMYmtLatnMTmyMymrMM" +
-    "naLatnNRnbLatnNOndLatnZWneDevaNPngLatnNAnlLatnNLnnLatnNOnoLatnNO" +
-    "nrLatnZAnvLatnUSnyLatnMWocLatnFRojCansCAomLatnETorOryaINosCyrlGE" +
-    "paGuruINpiSinhINplLatnPLpsArabAFptLatnBRquLatnPErmLatnCHrnLatnBI" +
-    "roLatnROruCyrlRUrwLatnRWsaDevaINscLatnITsdArabPKseLatnNOsgLatnCF" +
-    "shLatnRSsiSinhLKskLatnSKslLatnSIsmLatnWSsnLatnZWsoLatnSOsqLatnAL" +
-    "srCyrlRSssLatnZAstLatnZAsuLatnIDsvLatnSEswLatnTZtaTamlINteTeluIN" +
-    "tgCyrlTJthThaiTHtiEthiETtkLatnTMtlLatnPHtnLatnZAtoLatnTOtrLatnTR" +
-    "tsLatnZAttCyrlRUtwLatnGHtyLatnPFugArabCNukCyrlUAurArabPKuzLatnUZ" +
-    "veLatnZAviLatnVNwaLatnBEwoLatnSNxhLatnZAyiHebrUAyoLatnNGzaLatnCN" +
-    "zhHansCNzuLatnZA";
+    "ieLatnEEigLatnNGiiYiiiCNikLatnUSisLatnISitLatnITiuCansCAjaJpanJP" +
+    "jvLatnIDkaGeorGEkgLatnCDkiLatnKEkjLatnNAkkCyrlKZklLatnGLkmKhmrKH" +
+    "knKndaINkoKoreKRkrLatnNGksArabINkuLatnTRkvCyrlRUkwLatnGBkyCyrlKG" +
+    "laLatnVAlbLatnLUlgLatnUGliLatnNLlnLatnCDloLaooLAltLatnLTluLatnCD" +
+    "lvLatnLVmgLatnMGmhLatnMHmiLatnNZmkCyrlMKmlMlymINmnCyrlMNmrDevaIN" +
+    "msLatnMYmtLatnMTmyMymrMMnaLatnNRnbLatnNOndLatnZWneDevaNPngLatnNA" +
+    "nlLatnNLnnLatnNOnoLatnNOnrLatnZAnvLatnUSnyLatnMWocLatnFRojCansCA" +
+    "omLatnETorOryaINosCyrlGEpaGuruINpiLatnGBplLatnPLpsArabAFptLatnBR" +
+    "quLatnPErmLatnCHrnLatnBIroLatnROruCyrlRUrwLatnRWsaDevaINscLatnIT" +
+    "sdArabPKseLatnNOsgLatnCFsiSinhLKskLatnSKslLatnSIsmLatnWSsnLatnZW" +
+    "soLatnSOsqLatnALsrCyrlRSssLatnZAstLatnZAsuLatnIDsvLatnSEswLatnTZ" +
+    "taTamlINteTeluINtgCyrlTJthThaiTHtiEthiETtkLatnTMtlLatnPHtnLatnZA" +
+    "toLatnTOtrLatnTRtsLatnZAttCyrlRUtyLatnPFugArabCNukCyrlUAurArabPK" +
+    "uzLatnUZveLatnZAviLatnVNwaLatnBEwoLatnSNxhLatnZAyiHebrUAyoLatnNG" +
+    "zaLatnCNzhHansCNzuLatnZA";
+
+/**
+ * CLDR 49 likely script of a two-letter language in a region where it differs from the
+ * language's own: two characters of language, two of region, four of script (`zh-TW` → `Hant`).
+ */
+const LIKELY_SCRIPT_BY_REGION: string =
+    "azIQArabazIRArabazRUCyrlhaCMArabhaSDArabkkAFArabkkCNArabkkIRArab" +
+    "kkMNArabkuAMCyrlkuAZCyrlkuGECyrlkuIQArabkuIRArabkuLBArabkuTMCyrl" +
+    "kyCNArabkyTRLatnmnCNMongmsCCArabpaPKArabpiINDevapiLKSinhpiMMMymr" +
+    "piTHThaisdINDevasrMELatnsrROLatnsrTRLatntgPKArabugKZCyrlugMNCyrl" +
+    "uzAFArabuzCNCyrlzhAUHantzhBNHantzhGBHantzhGFHantzhHKHantzhIDHant" +
+    "zhMOHantzhPAHantzhPFHantzhPHHantzhSRHantzhTHHantzhTWHantzhUSHant" +
+    "zhVNHant";
+
+/**
+ * CLDR 49 likely region of a two-letter language in a script where it differs from the
+ * language's own: two characters of language, four of script, two of region (`zh-Hant` → `TW`).
+ */
+const LIKELY_REGION_BY_SCRIPT: string =
+    "azArabIRcuGlagBGenShawGBffAdlmGNkkArabCNkuArabIQkuCyrlAMkuYeziGE" +
+    "kyArabCNkyLatnTRmnMongCNpaArabPKpiDevaINpiMymrMMpiSinhLKpiThaiTH" +
+    "sdDevaINsdKhojINsdSindINtgArabPKugCyrlKZuzArabAFzhBopoTWzhHanbTW" +
+    "zhHantTW";
 
 const LIKELY_SUBTAGS_RECORD: number = 8;
 
-const RTL_LANGUAGES: string[] = ['ae', 'ar', 'arc', 'bcc', 'bqi', 'ckb', 'dv', 'fa', 'glk', 'he', 'iw', 'ji', 'ku', 'mzn', 'nqo', 'pnb', 'ps', 'sd', 'ug', 'ur', 'yi'];
-const RTL_SCRIPTS: string[] = ['Adlm', 'Arab', 'Aran', 'Hebr', 'Mand', 'Mend', 'Nkoo', 'Rohg', 'Samr', 'Syrc', 'Thaa', 'Yezi'];
+/**
+ * CLDR 49 replacements of the two-letter language codes `Intl.Locale` replaces.
+ */
+const LANGUAGE_ALIASES: { [code: string]: string } = {
+    'bh': 'bho', 'in': 'id', 'iw': 'he', 'ji': 'yi', 'jw': 'jv', 'mo': 'ro', 'sh': 'sr-Latn', 'tl': 'fil', 'tw': 'ak',
+};
+
+/**
+ * Languages read right to left when neither the tag nor its region names a script. `ku`
+ * stays although CLDR's likely script for it is Latin; `bal`, `lrc` and `syr` are the
+ * right-to-left languages with CLDR 49 locale data that the other tables lack.
+ */
+const RTL_LANGUAGES: string[] = ['ae', 'ar', 'arc', 'bal', 'bcc', 'bqi', 'ckb', 'dv', 'fa', 'glk', 'he', 'iw', 'ji', 'ku', 'lrc', 'mzn', 'nqo', 'pnb', 'ps', 'sd', 'syr', 'ug', 'ur', 'yi'];
+
+/**
+ * Right-to-left scripts: CLDR 49 script metadata (`rtl` YES), plus the ISO 15924 variants
+ * of Arabic (`Aran`) and Syriac (`Syre`, `Syrj`, `Syrn`). Only a record start holds an
+ * upper-case letter, so a title-cased code can match nowhere else.
+ */
+const RTL_SCRIPTS: string =
+    "AdlmArabAranArmiAvstChrsCprtElymGaraHatrHebrHungKharLydiMandMani" +
+    "MendMercMeroNarbNbatNkooOrkhOugrPalmPhliPhlpPhnxPrtiRohgSamrSarb" +
+    "SidtSogdSogoSyrcSyreSyrjSyrnThaaYezi";
 
 const LANGUAGE_PATTERN: RegExp = /^[A-Za-z]{2,8}$/;
 const SCRIPT_PATTERN: RegExp = /^[A-Za-z]{4}$/;
@@ -328,6 +369,16 @@ const REGION_PATTERN: RegExp = /^(?:[A-Za-z]{2}|[0-9]{3})$/;
 const VARIANT_PATTERN: RegExp = /^(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3})$/;
 const SINGLETON_PATTERN: RegExp = /^[A-Za-z0-9]$/;
 const EXTENSION_PATTERN: RegExp = /^[A-Za-z0-9]{1,8}$/;
+
+// RFC 9110 §12.4.2: a weight is 0 to 1 with at most three decimals; `q` is case-insensitive.
+const WEIGHT_PATTERN: RegExp = /^q=(?:0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)$/i;
+const SPACE_PATTERN: RegExp = /^[ \t]+|[ \t]+$/g;
+
+interface CoreSubtags {
+    language: string;
+    script: string | null;
+    region: string | null;
+}
 
 function getGlobal(): GlobalLike {
     if (typeof globalThis !== 'undefined') return globalThis as GlobalLike;
@@ -350,6 +401,10 @@ function contains(values: string[] | readonly string[], value: string): boolean 
     return false;
 }
 
+function aliasOf(aliases: { [code: string]: string }, code: string): string | null {
+    return Object.prototype.hasOwnProperty.call(aliases, code) ? aliases[code] : null;
+}
+
 function getIntlLocaleConstructor(): IntlLocaleConstructor | undefined {
     if (typeof Intl === 'undefined') return undefined;
 
@@ -359,18 +414,12 @@ function getIntlLocaleConstructor(): IntlLocaleConstructor | undefined {
 }
 
 /**
- * Parses a BCP-47 language tag into its subtags, normalizing case as it goes.
+ * Parses a BCP 47 language tag into its subtags, normalizing case as it goes.
  *
  * @remarks
- * Walks the subtags positionally rather than matching one large expression, because the
- * meaning of a subtag depends on what came before it — a four-letter subtag is a script,
- * and the two-letter region that may follow it is therefore not always the second one.
- *
- * Accepts POSIX-flavoured input (`ko_KR.UTF-8@euro`, `C`, `POSIX`) by normalizing the
- * separator and dropping the charset/modifier suffixes. Returns `null` for anything that
- * is not a well-formed tag, which is what keeps malformed `navigator.languages` entries
- * out of {@link LocaleKitInstance.languages}. Irregular legacy tags (`i-klingon`) and
- * private-use-only tags (`x-foo`) are rejected for the same reason.
+ * Walks the subtags by position: a four-letter subtag is a script, so the region after
+ * it is not always the second subtag. POSIX input (`ko_KR.UTF-8@euro`, `C`, `POSIX`)
+ * has its separator normalized and its charset and modifier dropped.
  */
 function parseTag(raw: string | null | undefined): LocaleSubtags | null {
     if (raw === null || typeof raw !== 'string') return null;
@@ -465,18 +514,11 @@ function parseTag(raw: string | null | undefined): LocaleSubtags | null {
     };
 }
 
-function isRTL(subtags: LocaleSubtags): boolean {
-    if (subtags.script !== null) return contains(RTL_SCRIPTS, subtags.script);
-
-    return contains(RTL_LANGUAGES, subtags.language);
-}
-
 /**
  * Builds the fallback chain for a tag, most specific first.
  *
  * @remarks
- * Truncates one subtag at a time, which is the lookup behaviour described by RFC 4647.
- * Extensions are dropped up front, so the chain always starts from the base name.
+ * Truncates one subtag at a time (RFC 4647 lookup), starting from the base name.
  */
 function expandTag(tag: string | null | undefined): readonly string[] {
     const parsed: LocaleSubtags | null = parseTag(tag);
@@ -492,153 +534,277 @@ function expandTag(tag: string | null | undefined): readonly string[] {
 }
 
 /**
- * Fills in the likely script and region for a tag (`'ko'` → `'ko-Kore-KR'`).
+ * The start of the record whose key is `key` in a table of 8-character records, or -1.
  *
  * @remarks
- * Uses `Intl.Locale.prototype.maximize()` (CLDR likely-subtags) where the runtime
- * supports it. The engine's answer is re-parsed through {@link parseTag} so casing and
- * shape stay consistent with the rest of the module, whatever the engine returns.
- *
- * Where the runtime cannot maximize — `Intl` is absent below IE 11, and `Intl.Locale`
- * only exists on roughly 2020+ engines — the plainly parsed tag is returned instead, so
- * the result is never worse than {@link parseTag}. `null` only for malformed input.
+ * A key can also occur across or inside records (`at` in `Latn`), so only matches at a
+ * record start count.
  */
+function findRecord(table: string, key: string): number {
+    let index: number = table.indexOf(key);
+
+    while (index !== -1 && index % LIKELY_SUBTAGS_RECORD !== 0) index = table.indexOf(key, index + 1);
+
+    return index;
+}
+
 /**
- * The likely script and region for a two-letter language, or `null` when the
- * table does not carry it.
- *
- * @remarks
- * Records are compared position by position rather than searched: a lowercase
- * pair also occurs inside a script subtag (`at` sits in `Latn`), so scanning for
- * the key would match in the middle of a record.
+ * The start of a language's record in {@link LIKELY_SUBTAGS}, or -1. An old code whose
+ * replacement has three letters (`tl` → `fil`) is found under the code as written.
  */
-function lookupLikelySubtags(language: string): { script: string; region: string } | null {
-    if (language.length !== 2) return null;
+function languageRecord(language: string, written: string): number {
+    const index: number = language.length === 2 ? findRecord(LIKELY_SUBTAGS, language) : -1;
 
-    const first: string = language.charAt(0);
-    const second: string = language.charAt(1);
+    if (index !== -1 || written === language || written.length !== 2) return index;
 
-    for (let i: number = 0; i < LIKELY_SUBTAGS.length; i += LIKELY_SUBTAGS_RECORD) {
-        if (LIKELY_SUBTAGS.charAt(i) !== first || LIKELY_SUBTAGS.charAt(i + 1) !== second) continue;
+    return findRecord(LIKELY_SUBTAGS, written);
+}
 
-        return {script: LIKELY_SUBTAGS.substring(i + 2, i + 6), region: LIKELY_SUBTAGS.substring(i + 6, i + 8)};
+function scriptOfRegion(language: string, region: string): string | null {
+    const index: number = language.length === 2 ? findRecord(LIKELY_SCRIPT_BY_REGION, language + region) : -1;
+
+    return index === -1 ? null : LIKELY_SCRIPT_BY_REGION.substring(index + 4, index + 8);
+}
+
+function regionOfScript(language: string, script: string): string | null {
+    const index: number = language.length === 2 ? findRecord(LIKELY_REGION_BY_SCRIPT, language + script) : -1;
+
+    return index === -1 ? null : LIKELY_REGION_BY_SCRIPT.substring(index + 6, index + 8);
+}
+
+/**
+ * Language, script and region with an old language code replaced (UTS #35, Annex C).
+ */
+function canonicalize(parsed: LocaleSubtags): CoreSubtags {
+    const replacement: string | null = aliasOf(LANGUAGE_ALIASES, parsed.language);
+
+    if (replacement === null) return {language: parsed.language, script: parsed.script, region: parsed.region};
+
+    const parts: string[] = replacement.split('-');
+
+    return {language: parts[0], script: parsed.script === null && parts.length > 1 ? parts[1] : parsed.script, region: parsed.region};
+}
+
+/**
+ * The base name `Intl.Locale.prototype.maximize()` gives a tag, or `null` where the engine
+ * has no `maximize` or rejects the tag.
+ */
+function engineMaximize(baseName: string): LocaleSubtags | null {
+    const IntlLocale: IntlLocaleConstructor | undefined = getIntlLocaleConstructor();
+
+    if (typeof IntlLocale === 'undefined') return null;
+
+    try {
+        const intlLocale: IntlLocale = new IntlLocale(baseName);
+
+        return typeof intlLocale.maximize === 'function' ? parseTag(intlLocale.maximize().toString()) : null;
+    } catch (_: unknown) {
+        return null;
+    }
+}
+
+/**
+ * The base name with the likely script and region from the built-in tables, by language
+ * and region, language and script, then language (UTS #35, Likely Subtags).
+ */
+function likelyBaseName(parsed: LocaleSubtags): string {
+    const canonical: CoreSubtags = canonicalize(parsed);
+    let script: string | null = canonical.script;
+    let region: string | null = canonical.region;
+
+    if (script === null && region !== null) script = scriptOfRegion(canonical.language, region);
+    if (region === null && script !== null) region = regionOfScript(canonical.language, script);
+
+    const record: number = languageRecord(canonical.language, parsed.language);
+
+    if (record !== -1) {
+        if (script === null) script = LIKELY_SUBTAGS.substring(record + 2, record + 6);
+        if (region === null) region = LIKELY_SUBTAGS.substring(record + 6, record + 8);
     }
 
-    return null;
+    const segments: string[] = [canonical.language];
+
+    if (script !== null) segments.push(script);
+    if (region !== null) segments.push(region);
+
+    // Sorted as the engine's canonical form sorts them.
+    const variants: string[] = parsed.variants.slice().sort();
+
+    for (let i: number = 0; i < variants.length; i++) segments.push(variants[i]);
+
+    return segments.join('-');
 }
 
 function maximizeTag(tag: string | null | undefined): LocaleSubtags | null {
     const parsed: LocaleSubtags | null = parseTag(tag);
 
     if (parsed === null) return null;
-    if (parsed.script !== null && parsed.region !== null) return parsed;
 
-    const IntlLocale: IntlLocaleConstructor | undefined = getIntlLocaleConstructor();
+    const engine: LocaleSubtags | null = engineMaximize(parsed.baseName);
+    const baseName: string = engine === null ? likelyBaseName(parsed) : engine.baseName;
+    const maximized: LocaleSubtags | null = parseTag(parsed.extensions.length === 0 ? baseName : baseName + '-' + parsed.extensions.join('-'));
 
-    if (typeof IntlLocale !== 'undefined') {
-        try {
-            const intlLocale: IntlLocale = new IntlLocale(parsed.baseName);
+    return maximized === null ? parsed : maximized;
+}
 
-            if (typeof intlLocale.maximize === 'function') {
-                const reparsed: LocaleSubtags | null = parseTag(intlLocale.maximize().toString());
-
-                if (reparsed !== null) return reparsed;
-            }
-        } catch (_: unknown) {
-        }
-    }
-
-    // The engine's answer always wins; this only speaks where there was none.
-    const likely: { script: string; region: string } | null = lookupLikelySubtags(parsed.language);
-
-    if (likely === null) return parsed;
-
-    const rebuilt: LocaleSubtags | null = parseTag(joinSubtags(parsed, likely.script, likely.region));
-
-    return rebuilt === null ? parsed : rebuilt;
+function agrees(left: string | null, right: string | null): boolean {
+    return left === null || right === null || left === right;
 }
 
 /**
- * The tag with its missing script and region filled in, keeping the variants and
- * extensions the original carried.
+ * How close a maximized entry is to a maximized request of the same language: 4 for the
+ * same script, region and variants, 3 for the same script and region, 2 for the same
+ * script, 1 otherwise. A subtag left unknown (no likely subtags for the language) agrees.
  */
-function joinSubtags(parsed: LocaleSubtags, script: string, region: string): string {
-    const segments: string[] = [parsed.language, parsed.script === null ? script : parsed.script, parsed.region === null ? region : parsed.region];
+function closeness(entry: LocaleSubtags, wanted: LocaleSubtags): number {
+    if (agrees(entry.script, wanted.script) === false) return 1;
+    if (agrees(entry.region, wanted.region) === false) return 2;
 
-    for (let i: number = 0; i < parsed.variants.length; i++) segments.push(parsed.variants[i]);
-    for (let i: number = 0; i < parsed.extensions.length; i++) segments.push(parsed.extensions[i]);
-
-    return segments.join('-');
-}
-
-function toLookupKey(tag: string): string {
-    const parsed: LocaleSubtags | null = parseTag(tag);
-
-    return (parsed === null ? tag : parsed.baseName).toLowerCase();
+    return entry.variants.join('-') === wanted.variants.join('-') ? 4 : 3;
 }
 
 function lookupTag(supported: readonly string[] | null | undefined, preferred: readonly string[], fallback: string | null): string | null {
     if (supported === null || typeof supported === 'undefined' || typeof supported.length !== 'number') return fallback;
 
-    const keys: string[] = [];
+    const keys: (string | null)[] = [];
+    const maximized: (LocaleSubtags | null)[] = [];
 
-    for (let i: number = 0; i < supported.length; i++) keys.push(toLookupKey(supported[i]));
+    for (let i: number = 0; i < supported.length; i++) {
+        const parsed: LocaleSubtags | null = parseTag(supported[i]);
+
+        if (parsed === null) {
+            keys.push(typeof supported[i] === 'string' ? supported[i].toLowerCase() : null);
+            maximized.push(null);
+        } else {
+            keys.push(parsed.baseName.toLowerCase());
+            maximized.push(maximizeTag(parsed.baseName));
+        }
+    }
 
     for (let i: number = 0; i < preferred.length; i++) {
-        const chain: readonly string[] = expandTag(preferred[i]);
+        const wanted: LocaleSubtags | null = parseTag(preferred[i]);
 
-        for (let j: number = 0; j < chain.length; j++) {
-            const candidate: string = chain[j].toLowerCase();
-            const prefix: string = candidate + '-';
+        if (wanted === null) continue;
 
-            for (let k: number = 0; k < keys.length; k++) {
-                if (keys[k] === candidate) return supported[k];
+        const key: string = wanted.baseName.toLowerCase();
+
+        for (let k: number = 0; k < keys.length; k++) {
+            if (keys[k] === key) return supported[k];
+        }
+
+        const target: LocaleSubtags | null = maximizeTag(wanted.baseName);
+        const chain: readonly string[] = expandTag(wanted.baseName);
+        let best: number = -1;
+        let bestScore: number = 0;
+        let bestRank: number = 0;
+
+        for (let k: number = 0; k < maximized.length; k++) {
+            const entry: LocaleSubtags | null = maximized[k];
+
+            if (entry === null || target === null || entry.language !== target.language) continue;
+
+            const score: number = closeness(entry, target);
+            let rank: number = 0;
+
+            // On the chain, the more specific step ranks higher.
+            for (let j: number = 1; j < chain.length; j++) {
+                if (chain[j].toLowerCase() === keys[k]) {
+                    rank = chain.length - j;
+                    break;
+                }
             }
 
-            for (let k: number = 0; k < keys.length; k++) {
-                if (keys[k].indexOf(prefix) === 0) return supported[k];
+            if (score > bestScore || (score === bestScore && rank > bestRank)) {
+                best = k;
+                bestScore = score;
+                bestRank = rank;
             }
         }
+
+        if (best !== -1) return supported[best];
     }
 
     return fallback;
 }
 
+function isRightToLeftScript(script: string): boolean {
+    return script.length === 4 && RTL_SCRIPTS.indexOf(script) !== -1;
+}
+
 /**
- * Resolves text direction, preferring the engine's own answer over the built-in tables.
+ * Text direction from the built-in tables, so the answer is the same on every engine.
  *
  * @remarks
- * Three tiers: `getTextInfo` / `textInfo` where the engine ships them (2022+); the
- * likely script from {@link maximizeTag} against the script table where only
- * `Intl.Locale` exists (~2020–2022 engines, and any engine for script-less tags);
- * and finally the built-in language table (IE 9–11 and every other fallback).
+ * The script subtag; else a script the language takes in that region; else the
+ * right-to-left list; else the language's likely script. The engine's likely script only
+ * for a language the tables do not hold.
  */
 function resolveDirection(primary: LocaleSubtags | null): boolean {
     if (primary === null) return false;
 
-    const IntlLocale: IntlLocaleConstructor | undefined = getIntlLocaleConstructor();
+    const canonical: CoreSubtags = canonicalize(primary);
 
-    if (typeof IntlLocale !== 'undefined') {
-        try {
-            const intlLocale: IntlLocale = new IntlLocale(primary.tag);
+    if (canonical.script !== null) return isRightToLeftScript(canonical.script);
 
-            if (typeof intlLocale.getTextInfo === 'function') return intlLocale.getTextInfo().direction === 'rtl';
-            if (typeof intlLocale.textInfo !== 'undefined') return intlLocale.textInfo.direction === 'rtl';
-        } catch (_: unknown) {
+    const regional: string | null = canonical.region === null ? null : scriptOfRegion(canonical.language, canonical.region);
+
+    if (regional !== null) return isRightToLeftScript(regional);
+    if (contains(RTL_LANGUAGES, primary.language) || contains(RTL_LANGUAGES, canonical.language)) return true;
+
+    const record: number = languageRecord(canonical.language, primary.language);
+
+    if (record !== -1) return isRightToLeftScript(LIKELY_SUBTAGS.substring(record + 2, record + 6));
+
+    const engine: LocaleSubtags | null = engineMaximize(primary.baseName);
+
+    return engine !== null && engine.script !== null && isRightToLeftScript(engine.script);
+}
+
+/**
+ * Tags in preference order from a value set on `languages`: a list, or a string read as an
+ * `Accept-Language` value (RFC 9110 §12.5.4). Entries are ordered by weight, equal weights
+ * in their order, and `q=0` ("not acceptable") is dropped.
+ */
+function readPreferences(value: readonly (string | null | undefined)[] | string | null | undefined): string[] {
+    if (value === null || typeof value === 'undefined') return [];
+
+    const entries: readonly (string | null | undefined)[] = typeof value === 'string' ? value.split(',') : value;
+    const tags: string[] = [];
+    const weights: number[] = [];
+
+    if (typeof entries.length !== 'number') return tags;
+
+    for (let i: number = 0; i < entries.length; i++) {
+        const entry: string | null | undefined = entries[i];
+
+        if (typeof entry !== 'string') continue;
+
+        // A language range takes no parameter but its weight.
+        const parts: string[] = entry.split(';');
+
+        if (parts.length > 2) continue;
+
+        let weight: number = 1;
+
+        if (parts.length === 2) {
+            const parameter: string = parts[1].replace(SPACE_PATTERN, '');
+
+            if (WEIGHT_PATTERN.test(parameter) === false) continue;
+
+            weight = parseFloat(parameter.slice(2));
         }
+
+        if (weight === 0) continue;
+
+        let at: number = tags.length;
+
+        while (at > 0 && weights[at - 1] < weight) at--;
+
+        tags.splice(at, 0, parts[0].replace(SPACE_PATTERN, ''));
+        weights.splice(at, 0, weight);
     }
 
-    if (primary.script === null) {
-        // The language table answers first: a language it lists as RTL stays RTL
-        // even where CLDR's likely script is Latin, which is the case for `ku`.
-        if (isRTL(primary)) return true;
-
-        const maximized: LocaleSubtags | null = maximizeTag(primary.baseName);
-
-        if (maximized !== null && maximized.script !== null) return contains(RTL_SCRIPTS, maximized.script);
-    }
-
-    return isRTL(primary);
+    return tags;
 }
 
 let subtags: LocaleSubtags | null = null;
@@ -650,17 +816,12 @@ let offset: number = 0;
 let rtl: boolean = false;
 
 /**
- * Rebuilds every language-derived field from a list of candidate tags.
+ * Rebuilds every language field from a list of candidate tags.
  *
  * @remarks
- * Candidates are taken in the order given — that order *is* the preference order.
- * Malformed tags are dropped, and duplicates are collapsed on the base name so that
- * `en-US` and `en-US-u-ca-buddhist` count once while `en` and `en-US` both survive.
- *
- * Nothing here is maximized on purpose: these fields report what was detected, and
- * likely-subtags guessing belongs to the comparison layer ({@link resolveDirection},
- * {@link LocaleKitInstance.maximize}) — keeping the detected fields deterministic
- * across engines, IE 9 included.
+ * The order given is the preference order. Malformed tags are dropped, and duplicates are
+ * collapsed on the base name: `en-US` and `en-US-u-ca-buddhist` count once, `en` and
+ * `en-US` both stay. Nothing is maximized, so the fields are the same on every engine.
  */
 function resolveLanguages(candidates: readonly (string | null | undefined)[]): void {
     const resolved: string[] = [];
@@ -672,7 +833,7 @@ function resolveLanguages(candidates: readonly (string | null | undefined)[]): v
         if (parsed === null) continue;
         if (contains(resolved, parsed.baseName)) continue;
 
-        if (primary === null) primary = parsed;
+        if (primary === null) primary = parseTag(parsed.baseName);
 
         resolved.push(parsed.baseName);
     }
@@ -709,21 +870,30 @@ function collectEnvironmentLanguages(): (string | null | undefined)[] {
     return candidates;
 }
 
-const ENVIRONMENT_LANGUAGES: (string | null | undefined)[] = collectEnvironmentLanguages();
+function readEnvironment(): void {
+    resolveLanguages(collectEnvironmentLanguages());
 
-resolveLanguages(ENVIRONMENT_LANGUAGES);
+    timezone = null;
 
-if (typeof Intl !== 'undefined') {
+    if (typeof Intl !== 'undefined') {
+        try {
+            // ECMA-402 1st edition leaves `timeZone` undefined unless one was passed.
+            const zone: unknown = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+            if (typeof zone === 'string' && zone.length > 0) timezone = zone;
+        } catch (_: unknown) {
+        }
+    }
+
+    offset = 0;
+
     try {
-        timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        offset = 0 - new Date().getTimezoneOffset();
     } catch (_: unknown) {
     }
 }
 
-try {
-    offset = new Date().getTimezoneOffset() * -1;
-} catch (_: unknown) {
-}
+readEnvironment();
 
 const LocaleKit: LocaleKitInstance = {
     version: packageJSON.version,
@@ -736,8 +906,8 @@ const LocaleKit: LocaleKitInstance = {
         return languages;
     },
 
-    set languages(value: readonly string[] | string) {
-        resolveLanguages(typeof value === 'string' ? [value] : value);
+    set languages(value: readonly string[] | string | null | undefined) {
+        resolveLanguages(readPreferences(value));
     },
 
     get subtags(): LocaleSubtags | null {
@@ -761,7 +931,7 @@ const LocaleKit: LocaleKitInstance = {
     },
 
     reset(): void {
-        resolveLanguages(ENVIRONMENT_LANGUAGES);
+        readEnvironment();
     },
 
     parse(tag: string | null | undefined): LocaleSubtags | null {

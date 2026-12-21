@@ -6,9 +6,11 @@
 
 # web-locale-kit
 
-A tiny TypeScript locale detector — resolves the user's **language(s)**,
-**timezone**, **UTC offset**, and **text direction** (RTL/LTR) from `navigator` and
-`Intl`, with BCP-47 parsing and graceful fallbacks.
+A TypeScript locale detector for every browser from IE 9 up.
+
+- Detects the user's languages, timezone, UTC offset and text direction (RTL/LTR) from `navigator` and `Intl`.
+- Parses BCP 47 tags and builds their fallback chains and likely scripts and regions.
+- Picks the best of the locales an app ships for the user.
 
 ```bash
 npm install web-locale-kit
@@ -16,38 +18,33 @@ npm install web-locale-kit
 
 ## API at a glance
 
-`LocaleKit` is a singleton. Fields are resolved at import and are read-only, except
-`languages`, which can be set to override detection.
-
 | Member | Type | Description |
 | --- | --- | --- |
-| `LocaleKit.version` | `string` | The installed package version |
-| `LocaleKit.language` | `string \| null` | Primary normalized BCP-47 tag (e.g. `"ko-KR"`), or `null` if undetectable |
-| `LocaleKit.languages` | `readonly string[]` | All detected tags, de-duplicated and normalized, in preference order |
-| `LocaleKit.subtags` | `LocaleSubtags \| null` | `language` split into its parts |
-| `LocaleKit.fallbacks` | `readonly string[]` | Fallback chain for `language`, most specific first |
-| `LocaleKit.timezone` | `string \| null` | IANA timezone (e.g. `"Asia/Seoul"`), or `null` |
-| `LocaleKit.offset` | `number` | Minutes **ahead of UTC** (e.g. Seoul → `540`; opposite sign of `getTimezoneOffset()`) |
-| `LocaleKit.rtl` | `boolean` | Whether the primary language is right-to-left |
-| `LocaleKit.parse(tag)` | `LocaleSubtags \| null` | Parses any BCP-47 tag; `null` when malformed |
-| `LocaleKit.expand(tag)` | `readonly string[]` | Fallback chain for any tag |
-| `LocaleKit.maximize(tag)` | `LocaleSubtags \| null` | Fills in the likely script and region (`"ko"` → `"ko-Kore-KR"`) |
-| `LocaleKit.lookup(supported, fallback?)` | `string \| null` | Best match among the locales you ship |
-| `LocaleKit.reset()` | `void` | Drops a `languages` override and re-reads the environment |
+| `LocaleKit.version` | `string` | Installed package version |
+| `LocaleKit.language` | `string \| null` | Primary tag (`"ko-KR"`), `null` when none is detected |
+| `LocaleKit.languages` | `readonly string[]` | Detected tags in preference order · can be overridden |
+| `LocaleKit.subtags` | `LocaleSubtags \| null` | Subtags of `language` |
+| `LocaleKit.fallbacks` | `readonly string[]` | Fallback chain of `language`, most specific first |
+| `LocaleKit.timezone` | `string \| null` | IANA timezone (`"Asia/Seoul"`), `null` when none is detected |
+| `LocaleKit.offset` | `number` | Minutes ahead of UTC (Seoul `540`) |
+| `LocaleKit.rtl` | `boolean` | Whether the primary language is RTL |
+| `LocaleKit.parse(tag)` | `LocaleSubtags \| null` | Subtags of a tag, `null` when malformed |
+| `LocaleKit.expand(tag)` | `readonly string[]` | Fallback chain of a tag, `[]` when malformed |
+| `LocaleKit.maximize(tag)` | `LocaleSubtags \| null` | The tag with its likely script and region (`"ko"` → `"ko-Kore-KR"`) |
+| `LocaleKit.lookup(supported, fallback?)` | `string \| null` | Best entry of `supported` for the user, else `fallback` (default `null`) |
+| `LocaleKit.reset()` | `void` | Drops a `languages` override and detects languages, timezone and offset again |
 
-### Where the values come from
+`LocaleSubtags`
 
-Tags are read in the user's own order of preference and the first one wins:
-
-`navigator.languages` → `navigator.language` → legacy IE fields → `Intl.DateTimeFormat`
-
-`Intl` reports the locale the *host* negotiated for formatting, which is not always what
-the user asked for, so it fills in behind `navigator` rather than ahead of it. Outside a
-browser it is the only source, which is what makes `LocaleKit` work under Node.
-
-Malformed entries are discarded, and extension sequences are stripped — `en-US-u-ca-buddhist`
-is recorded as `en-US`, because a calendar preference is not a language. Use `parse()` when
-you need the extensions back.
+| Field | Type | Description |
+| --- | --- | --- |
+| `tag` | `string` | Normalized tag, extension sequences included |
+| `baseName` | `string` | Tag without extension sequences |
+| `language` | `string` | Language subtag, lower case (`"zh"`) |
+| `script` | `string \| null` | Script subtag, title case (`"Hant"`) |
+| `region` | `string \| null` | Region subtag, two upper-case letters or three digits (`"TW"`, `"419"`) |
+| `variants` | `readonly string[]` | Variant subtags, lower case (`["valencia"]`) |
+| `extensions` | `readonly string[]` | Extension and private-use sequences, lower case (`["u-ca-buddhist"]`) |
 
 ---
 
@@ -59,7 +56,7 @@ import LocaleKit from 'web-locale-kit'
 console.log(LocaleKit.language)  // "ko-KR"
 console.log(LocaleKit.languages) // ["ko-KR", "en-US"]
 console.log(LocaleKit.timezone)  // "Asia/Seoul"
-console.log(LocaleKit.offset)    // 540  (UTC+9, in minutes)
+console.log(LocaleKit.offset)    // 540 (UTC+9, in minutes)
 console.log(LocaleKit.rtl)       // false
 
 document.documentElement.lang = LocaleKit.language || 'en'
@@ -68,8 +65,6 @@ document.documentElement.dir = LocaleKit.rtl ? 'rtl' : 'ltr'
 
 ## CommonJS
 
-The bundle is built with `exports: "named"`, so the singleton lives under `.default`:
-
 ```js
 const { default: LocaleKit } = require('web-locale-kit')
 
@@ -77,8 +72,6 @@ console.log(LocaleKit.language, LocaleKit.timezone)
 ```
 
 ## UMD (browser `<script>`)
-
-The global `LocaleKit` is a namespace object; the singleton is `LocaleKit.default`.
 
 ```html
 <script src="https://unpkg.com/web-locale-kit/dist/locale-kit.umd.min.js"></script>
@@ -91,9 +84,6 @@ The global `LocaleKit` is a namespace object; the singleton is `LocaleKit.defaul
 ```
 
 ## TypeScript
-
-The singleton shape is exported as `LocaleKitInstance`, and the parsed-tag shape as
-`LocaleSubtags`.
 
 ```ts
 import LocaleKit, {
@@ -113,10 +103,19 @@ function regionOf(tag: string): string | null {
 }
 ```
 
-## Subtags
+## Where the values come from
 
-`language` is the whole tag. When you need a part of it, `subtags` has it already parsed,
-and `parse()` does the same for any tag you hand it. The field names follow `Intl.Locale`.
+| Value | Sources, in order | When none is detected |
+| --- | --- | --- |
+| `languages` | `navigator.languages` → `navigator.language` → `navigator.userLanguage`, `browserLanguage`, `systemLanguage` (IE) → `Intl.DateTimeFormat().resolvedOptions().locale` | `[]` |
+| `timezone` | `Intl.DateTimeFormat().resolvedOptions().timeZone` | `null` |
+| `offset` | `new Date().getTimezoneOffset()` with its sign flipped | `0` |
+
+- `languages` collects every source in this order. Malformed tags are dropped, and of tags with the same `baseName` the first is kept.
+- Extension sequences are dropped: `en-US-u-ca-buddhist` is recorded as `en-US`. `parse()` on the original tag keeps them.
+- In Node, the process's `navigator.language` (Node 21.2+) and `Intl` are detected.
+
+## Subtags
 
 ```js
 // LocaleKit.language === 'zh-Hant-TW'
@@ -132,87 +131,119 @@ LocaleKit.parse('en-US-u-ca-gregory')
 // { tag: 'en-US-u-ca-gregory', baseName: 'en-US', language: 'en',
 //   script: null, region: 'US', variants: [], extensions: ['u-ca-gregory'] }
 
-LocaleKit.parse('ko_KR.UTF-8@euro')  // POSIX forms are accepted → { tag: 'ko-KR', … }
+LocaleKit.parse('ko_KR.UTF-8@euro')  // POSIX form → { tag: 'ko-KR', … }
+LocaleKit.parse('zh-yue-HK')         // null
 LocaleKit.parse('not a locale')      // null
 ```
 
-Serving a bare `en` and a region-qualified `en-US` from one code path is the usual reason
-to reach for this — check `subtags.region` instead of splitting the string yourself.
+- `subtags` holds the subtags of `language`. Its `extensions` is always `[]`.
+- `parse()` returns `null` for extended language subtags (`zh-yue-HK`; the same language is written `yue-HK`), irregular legacy tags (`i-klingon`) and tags with private-use subtags alone (`x-foo`).
+- Deprecated codes stay as written (`iw`).
+
+## Likely subtags
+
+```js
+LocaleKit.maximize('ko').tag                // 'ko-Kore-KR'
+LocaleKit.maximize('zh-TW').tag             // 'zh-Hant-TW'
+LocaleKit.maximize('zh-Hant').tag           // 'zh-Hant-TW'
+LocaleKit.maximize('sr-ME').tag             // 'sr-Latn-ME'
+LocaleKit.maximize('iw').tag                // 'he-Hebr-IL'
+LocaleKit.maximize('en-u-ca-buddhist').tag  // 'en-Latn-US-u-ca-buddhist'
+LocaleKit.maximize('not a locale')          // null
+```
+
+- `maximize()` returns the result of the engine's `Intl.Locale.prototype.maximize()`. Without it, the built-in CLDR 49 data is used.
+- The built-in data holds the likely subtags of every two-letter language, by language, by language and script, and by language and region.
+- Deprecated language codes are replaced as the engine replaces them (`iw` → `he`, `in` → `id`, `tl` → `fil`, `sh` → `sr-Latn`, …).
+- Variant subtags are sorted, and extension sequences are kept.
+- Without `Intl.Locale`, three-letter languages, `und`, deprecated region codes (`DD`, `UK`, …) and numeric region codes (`es-484`) stay as written.
+- `language`, `languages` and `subtags` are never maximized.
 
 ## Choosing a locale
 
-Most apps do not want to branch on region themselves; they want to know which of the
-locales they actually ship to serve. That is `lookup()`.
-
 ```js
 LocaleKit.lookup(['en', 'ko', 'ja'])        // 'ko' for a Korean user, null for a French one
-LocaleKit.lookup(['en', 'ko', 'ja'], 'en')  // 'en' instead of null
+LocaleKit.lookup(['en', 'ko', 'ja'], 'en')  // 'en' in place of null
+
+// languages: ['zh-Hant-TW']
+LocaleKit.lookup(['zh-CN', 'zh-TW'])        // 'zh-TW'
+
+// languages: ['en-GB']
+LocaleKit.lookup(['en-US', 'en'])           // 'en'
 ```
 
-It walks your languages in preference order and, for each, its fallback chain from most to
-least specific. An exact match wins; failing that a supported tag that merely *refines* the
-request is taken, so asking for `en` accepts `en-US` rather than skipping to a language you
-ranked lower. The returned string is the entry from your list, exactly as you wrote it.
+`lookup()` goes through `languages` in preference order. For each language, the entry of `supported` is picked in this order:
 
-`fallbacks` and `expand()` expose the same chain if you would rather match it yourself:
+1. An entry with the same tag wins.
+2. Otherwise both sides are maximized, and the closest entry of the same language wins: same script, region and variants; then same script and region; then same script; then the language alone.
+3. Between entries equally close, an entry on the language's fallback chain wins (the more specific first), then the earlier entry in `supported`.
+
+A language with no match moves on to the next. When none matches, `fallback` is returned. The returned value is the string written in `supported`.
+
+`fallbacks` and `expand()` return the fallback chain:
 
 ```js
 // language === 'zh-Hant-TW'
-LocaleKit.fallbacks              // ['zh-Hant-TW', 'zh-Hant', 'zh']
+LocaleKit.fallbacks                // ['zh-Hant-TW', 'zh-Hant', 'zh']
 LocaleKit.expand('ca-ES-valencia') // ['ca-ES-valencia', 'ca-ES', 'ca']
 ```
 
+## Text direction
+
+`rtl` is decided by the script of the primary tag, in this order:
+
+1. With a script subtag, that script decides (`ku-Arab`: RTL, `ku-Latn`: LTR).
+2. Otherwise the likely script of the language in its region, from CLDR 49 (`pa-PK`: Arabic, RTL; `sd-IN`: Devanagari, LTR).
+3. A language on the built-in RTL list (`ar`, `fa`, `he`, `ku`, `ur`, …) is RTL. `ku` is RTL although its likely script in CLDR is Latin.
+4. Otherwise the likely script of the language, from CLDR 49.
+5. A language the built-in data does not hold takes its likely script from `Intl.Locale`, and is LTR without it.
+
+Steps 1 to 4 use the built-in data alone. Their result is the same on every engine.
+
 ## Overriding detection
 
-`languages` is settable. Everything derived from it — `language`, `subtags`, `fallbacks`,
-`rtl` — is recomputed, and `reset()` puts the detected environment back.
-
 ```js
-LocaleKit.languages = ['ar-EG', 'en']  // or a single string
+LocaleKit.languages = ['ar-EG', 'en']
 LocaleKit.language                     // 'ar-EG'
 LocaleKit.rtl                          // true
 
 LocaleKit.reset()
 ```
 
-This is what makes the kit usable on a server, where the process locale is not the user's:
+- `languages` takes a list of tags or an `Accept-Language` string.
+- A string is split on commas, and spaces around each entry are ignored. Entries are ordered by their `q` weight, equal weights in their written order, and `q=0` entries are dropped. Each entry of a list is handled the same way.
+- `null` and `undefined` give an empty list.
+- `language`, `subtags`, `fallbacks` and `rtl` are recomputed. `timezone` and `offset` do not change.
+- `reset()` drops the override and detects languages, timezone and offset again.
+
+On a server, pass the request's `Accept-Language`:
 
 ```js
-LocaleKit.languages = request.headers['accept-language'].split(',')
+LocaleKit.languages = request.headers['accept-language'] // 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7'
+LocaleKit.languages                                      // ['ko-KR', 'ko', 'en-US', 'en']
 const locale = LocaleKit.lookup(SUPPORTED_LOCALES, 'en')
 LocaleKit.reset()
 ```
 
-> Note that this is shared singleton state — the override applies to every reader, so on a
-> concurrent server resolve the value and reset within the same synchronous block.
+The override applies to the whole singleton. On a server handling concurrent requests, set `languages`, call `lookup()` and call `reset()` in one synchronous block.
 
 ---
 
 ## Notes
 
-- **Resolved once at import.** Values are computed when the module loads; they do not
-  update on their own if the user changes language or timezone mid-session. Assign to
-  `languages` when your app switches locale, or call `reset()` to re-read the environment.
-- **`offset` is inverted vs `getTimezoneOffset()`.** Standard JS returns minutes
-  *behind* UTC (Seoul → `-540`); this field flips the sign so positive means
-  *ahead* of UTC (Seoul → `540`), which reads more intuitively.
-- **`language` / `timezone` may be `null`** in environments without `Intl` or
-  `navigator` (e.g. some server/Node contexts). Guard before use.
-- **RTL detection** prefers `Intl.Locale.prototype.getTextInfo()` where available.
-  Otherwise the script subtag decides when there is one — `ku-Arab` is right-to-left
-  where `ku-Latn` is not — and the language subtag decides when there is not. A language
-  the built-in list calls right-to-left keeps that reading even where CLDR's likely
-  script is Latin, so the answer does not change with the engine underneath.
-- **`maximize()` works without `Intl`.** The likely script and region for 186
-  two-letter languages are built in (1.5 KB), so `"ko"` still becomes `"ko-Kore-KR"` on
-  IE and on webviews too old for `Intl.Locale`. The engine's own answer always wins where
-  there is one. Three-letter languages are not in the table and keep the parsed tag.
-- **Server-side rendering.** Detection runs once per *process*, so left alone every
-  request would see the server's own locale. Assign the request's `Accept-Language` to
-  `languages`, read what you need, then `reset()`.
-- **The singleton is frozen.** Fields are accessors, so assigning to anything other than
-  `languages` is a no-op (and throws in strict mode).
+- **Values are detected once at import.** A language or timezone changed during the session is detected again by `reset()`, or set through `languages`.
+- **`offset` has the opposite sign of `getTimezoneOffset()`.** Seoul is `540`, not `-540`.
+- **`language` and `timezone` may be `null`**: without `navigator` and `Intl`, and where `resolvedOptions()` has no default time zone.
+- **`LocaleKit` is frozen.** Assigning to a member other than `languages` does not change it, and throws a `TypeError` in strict mode.
 
 ## Browser support
 
 Runs down to **IE 9**.
+
+| Feature | Supported in | Without it |
+| --- | --- | --- |
+| `Intl` | IE 11+, Chrome 24+, Edge 12+, Firefox 29+, Safari 10+ | `languages` detected from `navigator` alone · `timezone` is `null` |
+| Default `timeZone` in `resolvedOptions()` | Chrome 35+, Edge 14+, Firefox 53+, Safari 10+ · not IE | `timezone` is `null` |
+| `Intl.Locale` | Chrome 74+, Edge 79+, Firefox 75+, Safari 14+ | `maximize()` and `lookup()` use the built-in CLDR 49 data · three-letter languages keep their subtags · `rtl` of a three-letter language off the built-in RTL list is `false` |
+
+Versions are from MDN's browser-compat-data.

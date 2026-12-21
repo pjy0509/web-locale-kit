@@ -703,11 +703,38 @@ interface LocaleSubtags {
     </section>
 
     <section>
+        <h2>maximize(tag)</h2>
+        <p class="hint">
+            Fills in the likely script and region, and replaces old language codes as the engine does.
+            Without <code>Intl.Locale</code> the built-in CLDR 49 data answers for every two-letter language.
+        </p>
+        <div class="panel">
+            <pre class="code"><code class="language-typescript">maximize(tag: string | null | undefined): LocaleSubtags | null;</code></pre>
+            <div class="field">
+                <label for="maximize-in">tag</label>
+                <div class="controls">
+                    <input type="text" id="maximize-in" value="zh-TW" spellcheck="false" autocapitalize="off">
+                </div>
+                <div class="out" id="maximize-out"></div>
+                <p class="note">
+                    Try
+                    <a href="#" data-maximize="ko">ko</a> &middot;
+                    <a href="#" data-maximize="sr-ME">sr-ME</a> &middot;
+                    <a href="#" data-maximize="zh-Hant">zh-Hant</a> &middot;
+                    <a href="#" data-maximize="iw">iw</a> &middot;
+                    <a href="#" data-maximize="en-u-ca-buddhist">en-u-ca-buddhist</a> &middot;
+                    <a href="#" data-maximize="not a locale">not a locale</a>
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section>
         <h2>lookup(supported, fallback?)</h2>
         <p class="hint">
-            Picks the best of the locales you actually ship. An exact match wins; failing that a supported
-            tag that merely refines the request is taken, so asking for <code>en</code> accepts
-            <code>en-US</code> rather than skipping to a language ranked lower.
+            Picks the best of the locales you ship. An exact match wins; else the closest entry of the same
+            language once both are maximized, so <code>zh-Hant-TW</code> takes <code>zh-TW</code> over
+            <code>zh-CN</code>, and <code>en</code> takes <code>en-US</code> before a language ranked lower.
         </p>
         <div class="panel">
             <pre class="code"><code class="language-typescript">lookup(supported: readonly string[] | null | undefined, fallback?: string | null): string | null;</code></pre>
@@ -731,7 +758,7 @@ interface LocaleSubtags {
             makes the kit usable on a server, where the process locale is not the user's.
         </p>
         <div class="panel">
-            <pre class="code"><code class="language-typescript">set languages(value: readonly string[] | string);
+            <pre class="code"><code class="language-typescript">set languages(value: readonly string[] | string | null | undefined);
 
 reset(): void;</code></pre>
             <div class="field">
@@ -797,9 +824,9 @@ reset(): void;</code></pre>
             return null;
         });
 
-    load('https://unpkg.com/web-locale-kit@0.0.5/dist/locale-kit.umd.min.js')
+    load('https://unpkg.com/web-locale-kit@0.0.7/dist/locale-kit.umd.min.js')
         .catch(function () {
-            return load('https://cdn.jsdelivr.net/npm/web-locale-kit@0.0.5/dist/locale-kit.umd.min.js');
+            return load('https://cdn.jsdelivr.net/npm/web-locale-kit@0.0.7/dist/locale-kit.umd.min.js');
         })
         .then(boot)
         .catch(function (error) {
@@ -957,6 +984,16 @@ reset(): void;</code></pre>
             }
         }
 
+        var maximizeIn = document.getElementById('maximize-in');
+        var maximizeOut = document.getElementById('maximize-out');
+
+        function renderMaximize() {
+            var result = LocaleKit.maximize(maximizeIn.value);
+
+            maximizeOut.className = result === null ? 'out null' : 'out';
+            maximizeOut.textContent = result === null ? 'null' : JSON.stringify(result, null, 2);
+        }
+
         var lookupIn = document.getElementById('lookup-in');
         var lookupFb = document.getElementById('lookup-fb');
         var lookupOut = document.getElementById('lookup-out');
@@ -973,11 +1010,13 @@ reset(): void;</code></pre>
             refreshEnvironment();
             renderParse();
             renderExpand();
+            renderMaximize();
             renderLookup();
         }
 
         parseIn.addEventListener('input', renderParse);
         expandIn.addEventListener('input', renderExpand);
+        maximizeIn.addEventListener('input', renderMaximize);
         lookupIn.addEventListener('input', renderLookup);
         lookupFb.addEventListener('input', renderLookup);
 
@@ -989,6 +1028,17 @@ reset(): void;</code></pre>
 
                 parseIn.value = this.getAttribute('data-parse');
                 renderParse();
+            });
+        }
+
+        var maximizeSamples = document.querySelectorAll('[data-maximize]');
+
+        for (var j = 0; j < maximizeSamples.length; j++) {
+            maximizeSamples[j].addEventListener('click', function (event) {
+                event.preventDefault();
+
+                maximizeIn.value = this.getAttribute('data-maximize');
+                renderMaximize();
             });
         }
 
